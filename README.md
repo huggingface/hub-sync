@@ -28,7 +28,31 @@ jobs:
 
 ## Usage
 
-### All Options
+### Trusted Publishing
+
+To sync without an HF token secret, add GitHub Actions as a [Trusted Publisher](https://huggingface.co/docs/hub/trusted-publishers) in the settings of your existing Space, model, or dataset. Grant write access and restrict it to your GitHub repository, branch and workflow file.
+
+Replace the `jobs` section in the quick start with this one. It grants the job `id-token: write` and uses `trusted_publishing: true` in place of `hf_token`.
+
+```yaml
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: huggingface/hub-sync@main
+        with:
+          github_repo_id: ${{ github.repository }}
+          huggingface_repo_id: username/repo-name
+          trusted_publishing: true
+```
+
+The `hf` CLI (1.19.0 or later) gets a short-lived token scoped to `repo_type` and `huggingface_repo_id`. The action skips repository creation, so `private` and `space_sdk` are ignored. [Mirroring](#filtering-what-gets-synced) works the same with either method.
+
+### Options with an HF token
 
 ```yaml
 - uses: huggingface/hub-sync@v0.3.0
