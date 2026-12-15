@@ -17,8 +17,12 @@ inputs:
     required: true
     description: 'Hugging Face repository ID (owner/repo)'
   hf_token:
-    required: true
-    description: 'Hugging Face API token'
+    required: false
+    description: 'Hugging Face API token. Omit when using Trusted Publishing.'
+  trusted_publishing:
+    required: false
+    description: 'Use GitHub Actions OIDC to publish to an existing Hub repository. Requires id-token: write.'
+    default: 'false'
   repo_type:
     required: false
     description: 'Repository type (model, dataset, or space)'
@@ -62,6 +66,7 @@ runs:
         GITHUB_REPO_ID: ${{ inputs.github_repo_id }}
         HF_REPO_ID: ${{ inputs.huggingface_repo_id }}
         HF_TOKEN: ${{ inputs.hf_token }}
+        TRUSTED_PUBLISHING: ${{ inputs.trusted_publishing }}
         REPO_TYPE: ${{ inputs.repo_type }}
         PRIVATE: ${{ inputs.private }}
         SPACE_SDK: ${{ inputs.space_sdk }}
@@ -78,12 +83,41 @@ runs:
           exit 1
         fi
 
-        # Resolve the hf CLI invocation. If hf_version is set, pin the dedicated
-        # hf package to that version; otherwise install the latest published version.
-        if [[ -n "${HF_VERSION}" ]]; then
-          HF=(uvx "hf@${HF_VERSION}")
+        # The OIDC resource is the repository's path on the Hub.
+        case "${REPO_TYPE}" in
+          model) HF_RESOURCE="${HF_REPO_ID}" ;;
+          dataset|space) HF_RESOURCE="${REPO_TYPE}s/${HF_REPO_ID}" ;;
+          *)
+            echo "::error::repo_type must be 'model', 'dataset' or 'space'"
+            exit 1
+            ;;
+        esac
+
+        HF=(uvx)
+        if [[ "${TRUSTED_PUBLISHING}" == "true" ]]; then
+          if [[ -n "${HF_TOKEN}" ]]; then
+            echo "::error::Omit hf_token when trusted_publishing is enabled"
+            exit 1
+          fi
+          export HF_OIDC_RESOURCE="${HF_RESOURCE}"
+          # Ensure even a pinned CLI supports the OIDC exchange.
+          HF+=(--with 'huggingface_hub>=1.19.0')
+        elif [[ "${TRUSTED_PUBLISHING}" == "false" ]]; then
+          if [[ -z "${HF_TOKEN}" ]]; then
+            echo "::error::Provide hf_token or set trusted_publishing to true"
+            exit 1
+          fi
+          # OIDC takes precedence over HF_TOKEN in the CLI.
+          unset HF_OIDC_RESOURCE
         else
-          HF=(uvx hf)
+          echo "::error::trusted_publishing must be 'true' or 'false'"
+          exit 1
+        fi
+
+        if [[ -n "${HF_VERSION}" ]]; then
+          HF+=("hf@${HF_VERSION}")
+        else
+          HF+=(hf)
         fi
 
         # Log the resolved hf CLI version so CI logs record exactly which
@@ -96,10 +130,6 @@ runs:
         echo "Source repo ID: ${GITHUB_REPO_ID}"
         echo "Hugging Face repo ID: ${HF_REPO_ID}"
         echo "Repo type: ${REPO_TYPE}"
-        echo "Private: ${PRIVATE}"
-        if [[ "${REPO_TYPE}" == "space" ]]; then
-          echo "Space SDK: ${SPACE_SDK}"
-        fi
         if [[ -n "${SUBDIRECTORY}" ]]; then
           echo "Subdirectory: ${SUBDIRECTORY}"
         fi
@@ -112,22 +142,24 @@ runs:
         fi
         echo "::endgroup::"
 
-        # Build create command
-        echo "::group::Creating or updating Hugging Face repo"
-        CREATE_CMD=("${HF[@]}" repos create "${HF_REPO_ID}" --type "${REPO_TYPE}" --exist-ok)
+        # Trusted Publishers are configured on an existing Hub repository.
+        if [[ "${TRUSTED_PUBLISHING}" == "false" ]]; then
+          echo "::group::Creating or updating Hugging Face repo"
+          echo "Private: ${PRIVATE}"
+          CREATE_CMD=("${HF[@]}" repos create "${HF_REPO_ID}" --type "${REPO_TYPE}" --exist-ok)
 
-        if [[ "${PRIVATE}" == "true" ]]; then
-          CREATE_CMD+=(--private)
+          if [[ "${PRIVATE}" == "true" ]]; then
+            CREATE_CMD+=(--private)
+          fi
+
+          if [[ "${REPO_TYPE}" == "space" ]]; then
+            echo "Space SDK: ${SPACE_SDK}"
+            CREATE_CMD+=(--space-sdk "${SPACE_SDK}")
+          fi
+
+          "${CREATE_CMD[@]}"
+          echo "::endgroup::"
         fi
-        
-        if [[ "${REPO_TYPE}" == "space" ]]; then
-          CREATE_CMD+=(--space-sdk "${SPACE_SDK}")
-        fi
-        
-        # Note: We don't pass the token via command line to avoid it appearing in logs
-        # Instead, we'll use HF_TOKEN environment variable which huggingface_hub respects
-        "${CREATE_CMD[@]}"
-        echo "::endgroup::"
         
         # Determine source directory
         SRC_DIR="."
@@ -189,15 +221,5 @@ runs:
         "${UPLOAD_CMD[@]}"
         echo "::endgroup::"
         
-        # Build the correct HF URL based on repo type:
-        # model: https://huggingface.co/{owner}/{repo}
-        # dataset: https://huggingface.co/datasets/{owner}/{repo}
-        # space: https://huggingface.co/spaces/{owner}/{repo}
-        if [[ "${REPO_TYPE}" == "model" ]]; then
-          HF_URL="https://huggingface.co/${HF_REPO_ID}"
-        else
-          HF_URL="https://huggingface.co/${REPO_TYPE}s/${HF_REPO_ID}"
-        fi
-        
         echo "Sync completed successfully"
-        echo "View at: ${HF_URL}"
+        echo "View at: https://huggingface.co/${HF_RESOURCE}"
