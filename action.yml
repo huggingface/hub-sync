@@ -100,7 +100,7 @@ runs:
             exit 1
           fi
           export HF_OIDC_RESOURCE="${HF_RESOURCE}"
-          # Ensure even a pinned CLI supports the OIDC exchange.
+          # hf pins huggingface_hub exactly: an hf_version older than 1.19.0 (no OIDC support) fails to resolve here.
           HF+=(--with 'huggingface_hub>=1.19.0')
         elif [[ "${TRUSTED_PUBLISHING}" == "false" ]]; then
           if [[ -z "${HF_TOKEN}" ]]; then
