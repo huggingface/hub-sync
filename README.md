@@ -74,6 +74,7 @@ The `hf` CLI (1.19.0 or later) gets a short-lived token scoped to `repo_type` an
       *.py
     delete_removed: true          # Remove Hub files outside the upload set (default: true)
     hf_version: ''                # Pin the hf CLI version (default: '' = latest)
+    python_version: '>=3.10'      # Python used to run hf (default: '>=3.10')
 ```
 
 ### Filtering what gets synced
@@ -99,4 +100,5 @@ Patterns are `fnmatch` globs. Gitignore syntax does not apply. `*` crosses direc
 - **User-defined patterns** — add your own `exclude` rules or an `include` allowlist
 - **True mirroring** — deletes removed files from HF, or set `delete_removed: false` to only ever add
 - **Subdirectory support** — suitable for monorepos
+- **No Python setup needed** — runs `hf` on Python 3.10+, reusing the runner's Python when recent enough and downloading one otherwise
 - **Source-aware commit messages** — synced commits identify the originating GitHub repository
