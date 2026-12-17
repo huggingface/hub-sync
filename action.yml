@@ -50,6 +50,10 @@ inputs:
   hf_version:
     required: false
     description: 'hf CLI package version to pin. Leave unset to install the latest published version.'
+  python_version:
+    required: false
+    description: 'Python version request for running the hf CLI. A runner Python that matches is reused, otherwise uv downloads one.'
+    default: '>=3.10'
 
 runs:
   using: composite
@@ -75,6 +79,7 @@ runs:
         INCLUDE_PATTERNS: ${{ inputs.include }}
         DELETE_REMOVED: ${{ inputs.delete_removed }}
         HF_VERSION: ${{ inputs.hf_version }}
+        PYTHON_VERSION: ${{ inputs.python_version }}
       run: |
         set -euo pipefail
 
@@ -93,7 +98,9 @@ runs:
             ;;
         esac
 
-        HF=(uvx)
+        # Without a version request, uvx takes the first Python on PATH: on a runner
+        # with Python < 3.10 it silently resolves an outdated hf CLI.
+        HF=(uvx --python "${PYTHON_VERSION:->=3.10}")
         if [[ "${TRUSTED_PUBLISHING}" == "true" ]]; then
           if [[ -n "${HF_TOKEN}" ]]; then
             echo "::error::Omit hf_token when trusted_publishing is enabled"
