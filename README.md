@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: huggingface/hub-sync@v0.3.0
+      - uses: huggingface/hub-sync@v0.4.0
         with:
           github_repo_id: ${{ github.repository }}
           huggingface_repo_id: username/repo-name
@@ -43,7 +43,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      - uses: huggingface/hub-sync@main
+      - uses: huggingface/hub-sync@v0.4.0
         with:
           github_repo_id: ${{ github.repository }}
           huggingface_repo_id: username/repo-name
@@ -55,7 +55,7 @@ The `hf` CLI (1.19.0 or later) gets a short-lived token scoped to `repo_type` an
 ### Options with an HF token
 
 ```yaml
-- uses: huggingface/hub-sync@v0.3.0
+- uses: huggingface/hub-sync@v0.4.0
   with:
     # Required
     github_repo_id: ${{ github.repository }}
